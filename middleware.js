@@ -2,6 +2,11 @@ import { NextResponse } from "next/server";
 import * as jose from "jose";
 
 export async function middleware(req) {
+  // Sección "Clientes" oculta: sin utilidad, se redirige al listado de contratos.
+  if (req.nextUrl.pathname.startsWith("/clientes")) {
+    return NextResponse.redirect(new URL("/contratos", req.url));
+  }
+
   const token = req.cookies.get("factura-token")?.value;
 
   if (!token) {
@@ -75,6 +80,8 @@ export const config = {
     "/liquidaciones",
     "/dashboard",
     "/control-horario",
-    "/control-horario/historial"
+    "/control-horario/historial",
+    "/clientes",
+    "/clientes/:path*"
   ],
 };

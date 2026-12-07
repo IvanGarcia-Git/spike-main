@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { getCookie } from "cookies-next";
 import { authGetFetch, authFetch } from "@/helpers/server-fetch.helper";
 import { toast } from "react-toastify";
+import { MAX_UPLOAD_BYTES, MAX_UPLOAD_MB, UPLOAD_TIMEOUT_MS, oversizedFilesMessage, readUploadError } from "@/helpers/upload.helper";
 
 //TODO: REFACTOR THE CODE (UNIFY) CONTRACT.DOCUMENTS.MODAL AND CONTRACT.DOCUMENTS.PAGE
 
@@ -46,6 +47,11 @@ export default function ContractsDocumentsModal({ contractUuid, isOpen, onClose,
       return;
     }
 
+    if (selectedFile.size > MAX_UPLOAD_BYTES) {
+      toast.error(oversizedFilesMessage([selectedFile]));
+      return;
+    }
+
     setUploading(true);
 
     const formData = new FormData();
@@ -56,7 +62,7 @@ export default function ContractsDocumentsModal({ contractUuid, isOpen, onClose,
 
     // Crear un AbortController para timeout
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 60000); // 60 segundos timeout
+    const timeoutId = setTimeout(() => controller.abort(), UPLOAD_TIMEOUT_MS);
 
     try {
       const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/contract-documents/`, {
@@ -78,8 +84,7 @@ export default function ContractsDocumentsModal({ contractUuid, isOpen, onClose,
         if (fileInput) fileInput.value = "";
         await getContractDocuments();
       } else {
-        const errorData = await response.json().catch(() => null);
-        toast.error(errorData?.message || "Error al subir el archivo.");
+        toast.error(await readUploadError(response));
       }
     } catch (error) {
       clearTimeout(timeoutId);
@@ -209,7 +214,16 @@ export default function ContractsDocumentsModal({ contractUuid, isOpen, onClose,
                 type="file"
                 id="file"
                 className="hidden"
-                onChange={(e) => setSelectedFile(e.target.files[0])}
+                onChange={(e) => {
+                const file = e.target.files[0] || null;
+                if (file && file.size > MAX_UPLOAD_BYTES) {
+                  toast.error(oversizedFilesMessage([file]));
+                  e.target.value = "";
+                  setSelectedFile(null);
+                  return;
+                }
+                setSelectedFile(file);
+              }}
               />
               <label
                 htmlFor="file"
@@ -237,6 +251,9 @@ export default function ContractsDocumentsModal({ contractUuid, isOpen, onClose,
               )}
             </button>
           </div>
+          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+            Tamaño máximo por archivo: {MAX_UPLOAD_MB} MB
+          </p>
         </form>
 
         {/* Files list */}

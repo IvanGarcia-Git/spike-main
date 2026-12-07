@@ -7,6 +7,7 @@ import {
   StatsCard,
 } from "@/components/neumorphic";
 import { getCookie } from "cookies-next";
+import * as jose from "jose";
 import { getLeadStats } from "@/helpers/server-fetch.helper";
 import {
   Chart as ChartJS,
@@ -147,6 +148,21 @@ export default function Dashboard() {
   );
   const [leadEnd, setLeadEnd] = useState(new Date().toISOString().slice(0, 10));
 
+  // Rol del usuario actual (del JWT en la cookie "factura-token").
+  // Un colaborador sólo ve sus propios datos: se ocultan rankings y comparativas de equipo.
+  // (El backend ya filtra los datos por usuario; esto es sólo presentación.)
+  const [isColaborador, setIsColaborador] = useState(false);
+  useEffect(() => {
+    const token = getCookie("factura-token");
+    if (!token) return;
+    try {
+      const payload = jose.decodeJwt(token);
+      setIsColaborador(payload?.role === "colaborador");
+    } catch {
+      setIsColaborador(false);
+    }
+  }, []);
+
   const fetchLeadStats = async () => {
     setLeadLoading(true);
     try {
@@ -210,14 +226,21 @@ export default function Dashboard() {
     weeklyActivity: [],
   });
 
-  const tabs = [
+  const allTabs = [
     { id: "general", label: "General" },
     { id: "facturacion", label: "Facturación" },
-    { id: "colaboradores", label: "Colaboradores" },
-    { id: "agentes", label: "Agentes" },
-    { id: "pizarra", label: "Pizarra Semanal" },
-    { id: "leads", label: "Estadísticas Leads" },
+    { id: "colaboradores", label: "Colaboradores", teamOnly: true },
+    { id: "agentes", label: "Agentes", teamOnly: true },
+    { id: "pizarra", label: "Pizarra Semanal", teamOnly: true },
+    { id: "leads", label: "Estadísticas Leads", teamOnly: true },
   ];
+  // Las pestañas de equipo (rankings / comparativas) no se muestran a colaboradores
+  const tabs = isColaborador ? allTabs.filter((t) => !t.teamOnly) : allTabs;
+
+  useEffect(() => {
+    if (!tabs.some((t) => t.id === activeTab)) setActiveTab("general");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isColaborador]);
 
   const getColorClasses = (color) => {
     const colors = {
@@ -265,11 +288,15 @@ export default function Dashboard() {
 
   // Get the top 3 users to display in the cards based on active tab
   const topCardsData = useMemo(() => {
+    // Colaborador: sólo su propia tarjeta (el backend ya devuelve únicamente sus datos)
+    if (isColaborador) {
+      return dashboardData.topColaboradores.slice(0, 1);
+    }
     if (activeTab === "colaboradores") {
       return dashboardData.topColaboradores.slice(0, 3);
     }
     return dashboardData.topAgentes.slice(0, 3);
-  }, [activeTab, dashboardData.topAgentes, dashboardData.topColaboradores]);
+  }, [activeTab, isColaborador, dashboardData.topAgentes, dashboardData.topColaboradores]);
 
   const handleNavigateToContratos = () => {
     router.push('/contratos');
@@ -350,7 +377,7 @@ export default function Dashboard() {
                 <span>{agente.ventas}</span>
               </div>
               <div className="flex justify-between">
-                <span>Objetivo</span>
+                <span>Objetivo mensual</span>
                 <span>{agente.objetivo}</span>
               </div>
             </div>
@@ -379,7 +406,8 @@ export default function Dashboard() {
       {/* Contenido según el tab activo */}
       {activeTab === "general" && (
         <>
-          {/* Estadísticas Table */}
+          {/* Estadísticas Table (ranking de equipo: oculto para colaboradores) */}
+          {!isColaborador && (
           <div className="neumorphic-card p-6 mb-8">
             <div className="flex justify-between items-center mb-4">
               <h3 className="text-xl font-bold text-slate-800 dark:text-slate-100">
@@ -417,7 +445,7 @@ export default function Dashboard() {
                   <tr>
                     <th className="p-3">Rank</th>
                     <th className="p-3">Nombre</th>
-                    <th className="p-3">Ventas/Objetivo</th>
+                    <th className="p-3">Ventas/Objetivo mensual</th>
                     <th className="p-3">Comisiones</th>
                     <th className="p-3">% Objetivo</th>
                     <th className="p-3">% Crecimiento</th>
@@ -490,6 +518,7 @@ export default function Dashboard() {
               Mostrando {paginatedAgentes.length} de {filteredAgentes.length} agentes
             </div>
           </div>
+          )}
 
           {/* Days Left and Historial */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
@@ -877,7 +906,7 @@ export default function Dashboard() {
                         </p>
                         <div className="flex items-center space-x-4 text-xs text-slate-500 dark:text-slate-400 mt-1">
                           <span>Ventas: {agente.ventas}</span>
-                          <span>Objetivo: {agente.objetivo}</span>
+                          <span>Objetivo mensual: {agente.objetivo}</span>
                           <span className={getColorClasses(agente.color)}>
                             {agente.porcentaje}% Conv.
                           </span>

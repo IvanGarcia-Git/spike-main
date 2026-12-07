@@ -15,7 +15,7 @@ const generateFallbackData = () => ({
       name: "Carlos García Martínez",
       role: "agente",
       ventas: 280,
-      objetivo: 140,
+      objetivo: 50, // objetivo mensual
       porcentaje: 92,
       comisiones: 1570,
       crecimiento: 20,
@@ -26,7 +26,7 @@ const generateFallbackData = () => ({
       name: "Daniel Rodríguez López",
       role: "agente",
       ventas: 160,
-      objetivo: 140,
+      objetivo: 50, // objetivo mensual
       porcentaje: 75,
       comisiones: 800,
       crecimiento: 4,
@@ -37,7 +37,7 @@ const generateFallbackData = () => ({
       name: "Laura Fernández López",
       role: "agente",
       ventas: 124,
-      objetivo: 140,
+      objetivo: 50, // objetivo mensual
       porcentaje: 45,
       comisiones: 650,
       crecimiento: 31,
@@ -50,7 +50,7 @@ const generateFallbackData = () => ({
       name: "María López García",
       role: "colaborador",
       ventas: 110,
-      objetivo: 140,
+      objetivo: 50, // objetivo mensual
       porcentaje: 65,
       comisiones: 550,
       crecimiento: 15,
@@ -61,7 +61,7 @@ const generateFallbackData = () => ({
       name: "Jennifer Tan Fernández",
       role: "colaborador",
       ventas: 95,
-      objetivo: 140,
+      objetivo: 50, // objetivo mensual
       porcentaje: 55,
       comisiones: 475,
       crecimiento: 8,
@@ -72,7 +72,7 @@ const generateFallbackData = () => ({
       name: "Ana Martín Sánchez",
       role: "colaborador",
       ventas: 85,
-      objetivo: 140,
+      objetivo: 50, // objetivo mensual
       porcentaje: 48,
       comisiones: 425,
       crecimiento: 12,

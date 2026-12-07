@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
+import * as jose from "jose";
 
 export async function GET(req, { params }) {
   try {
@@ -14,6 +15,20 @@ export async function GET(req, { params }) {
     }
 
     const { id } = await params;
+
+    // Un colaborador sólo puede ver su propio perfil/estadísticas.
+    // (El token se reenvía al backend, que verifica la firma; aquí basta con decodificarlo.)
+    try {
+      const payload = jose.decodeJwt(token.value);
+      if (payload?.role === "colaborador" && String(payload.userId) !== String(id)) {
+        return NextResponse.json(
+          { message: "No tienes permiso para ver estas estadísticas" },
+          { status: 403 }
+        );
+      }
+    } catch {
+      return NextResponse.json({ error: "No autenticado" }, { status: 401 });
+    }
     const backendUrl = `${process.env.BACKEND_URL}/user-profiles/agente/${id}`;
 
     const apiResponse = await fetch(backendUrl, {

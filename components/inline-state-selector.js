@@ -3,11 +3,16 @@
 import { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 
+// Selector en línea (pastilla + desplegable). Se usa para el estado del contrato
+// y, con los textos adaptados y sin color, para el canal.
 export default function InlineStateSelector({
   contractStates,
   currentState,
   onStateChange,
   isLoading = false,
+  placeholder = "Sin estado",
+  title = "Click para cambiar estado",
+  emptyText = "No hay estados disponibles",
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [dropdownPosition, setDropdownPosition] = useState({ top: 0, left: 0, maxHeight: 240 });
@@ -126,7 +131,9 @@ export default function InlineStateSelector({
             : "rgb(var(--primary) / 0.2)",
           color: currentState?.colorHex || "rgb(var(--primary))",
         }}
-        title="Click para cambiar estado"
+        title={title}
+        aria-haspopup="listbox"
+        aria-expanded={isOpen}
       >
         {currentState?.colorHex && (
           <span
@@ -134,7 +141,7 @@ export default function InlineStateSelector({
             style={{ backgroundColor: currentState.colorHex }}
           />
         )}
-        <span>{currentState?.name || "Sin estado"}</span>
+        <span>{currentState?.name || placeholder}</span>
         {isLoading ? (
           <span className="material-icons-outlined text-xs animate-spin">refresh</span>
         ) : (
@@ -160,6 +167,7 @@ export default function InlineStateSelector({
                 contractStates.map((state) => (
                   <button
                     key={state.id}
+                    type="button"
                     onClick={() => handleStateSelect(state)}
                     className={`
                       w-full flex items-center gap-2 px-3 py-2 rounded-md text-sm text-left
@@ -183,7 +191,7 @@ export default function InlineStateSelector({
                 ))
               ) : (
                 <div className="px-3 py-2 text-sm text-slate-500 dark:text-slate-400">
-                  No hay estados disponibles
+                  {emptyText}
                 </div>
               )}
             </div>

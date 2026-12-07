@@ -6,7 +6,13 @@ import { useRouter } from "next/navigation";
 import { getCookie } from "cookies-next";
 import { authGetFetch, authFetch } from "@/helpers/server-fetch.helper";
 import { isCustomerDataValid } from "@/helpers/validation.helper";
-import { validateIBANMath } from "@/helpers/validation.helper";
+import { validateIBANMath, getCupsError } from "@/helpers/validation.helper";
+import {
+  findOversizedFiles,
+  oversizedFilesMessage,
+  readUploadError,
+  failedBatchUploadsMessage,
+} from "@/helpers/upload.helper";
 import ConfirmContractModal from "@/components/confirm-create-contract.modal";
 import useAutoSaveDraft from "@/hooks/useAutoSaveDraft";
 import { AutoSaveIndicator, RestoreDraftModal } from "@/components/auto-save-indicator";
@@ -306,25 +312,71 @@ export default function CreateContractPage() {
     setShowRestoreModal(false);
   };
 
-  // Verificar si los datos del cliente están suficientemente completos para crear un cliente
-  const hasMinimumCustomerData = () => {
-    return (
-      customerData?.name?.trim() &&
-      customerData?.surnames?.trim() &&
-      customerData?.nationalId?.trim() &&
-      customerData?.phoneNumber?.trim() &&
-      customerData?.address?.trim() &&
-      customerData?.zipCode?.trim() &&
-      customerData?.province?.trim() &&
-      customerData?.populace?.trim() &&
-      customerData?.iban?.trim()
-    );
+  // ¿Hay algún dato del cliente rellenado? En un borrador basta con uno para
+  // guardar el cliente (parcial) y no perder lo que se ha escrito.
+  const hasAnyCustomerData = () => {
+    const fields = [
+      "name", "surnames", "nationalId", "email", "phoneNumber", "address",
+      "zipCode", "province", "populace", "iban", "cif", "tradeName",
+    ];
+    return fields.some((field) => String(customerData?.[field] ?? "").trim() !== "");
+  };
+
+  // Sube los documentos de un contrato ya creado. Devuelve un mensaje de error o null.
+  const uploadContractFiles = async (contractUuid, selectedFiles, jwtToken) => {
+    const files = (selectedFiles || [])
+      .map((item) => (item?.file ? item.file : item))
+      .filter((file) => file instanceof File);
+    if (files.length === 0) return null;
+
+    const formData = new FormData();
+    formData.append("contractUuid", contractUuid);
+    for (const file of files) {
+      formData.append("contractDocuments", file);
+    }
+
+    try {
+      const response = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL}/contract-documents/batch`,
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${jwtToken}` },
+          body: formData,
+        }
+      );
+      if (!response.ok) return await readUploadError(response);
+      const data = await response.json().catch(() => null);
+      return failedBatchUploadsMessage(data);
+    } catch (error) {
+      console.error("Error subiendo documentos:", error);
+      return "No se pudieron subir los documentos. Inténtalo de nuevo desde la ficha.";
+    }
   };
 
   const handleCreateContract = async (isDraft = true) => {
     // Validación básica: al menos un tipo de contrato debe estar seleccionado
     if (!contractLuzData.isSelected && !contractGasData.isSelected) {
       toast.error("Debes seleccionar al menos un tipo de contrato (Luz o Gas).");
+      return;
+    }
+
+    // CUPS: si está rellenado debe tener exactamente 20 caracteres (también en borrador)
+    for (const [label, data] of [["Luz", contractLuzData], ["Gas", contractGasData]]) {
+      if (!data?.isSelected) continue;
+      const cupsError = getCupsError(data.cups);
+      if (cupsError) {
+        toast.error(`Contrato de ${label}: ${cupsError}.`);
+        return;
+      }
+    }
+
+    // Documentos: avisar antes de enviar si alguno supera el tamaño máximo
+    const oversized = [
+      ...(contractLuzData?.isSelected ? findOversizedFiles(contractLuzData.selectedFiles) : []),
+      ...(contractGasData?.isSelected ? findOversizedFiles(contractGasData.selectedFiles) : []),
+    ];
+    if (oversized.length > 0) {
+      toast.error(oversizedFilesMessage(oversized));
       return;
     }
 
@@ -367,9 +419,9 @@ export default function CreateContractPage() {
     }
 
     // Verificar si debemos crear un cliente o no
-    // Para borradores: solo crear cliente si los datos están completos
+    // Para borradores: se crea con los datos que haya (aunque estén incompletos)
     // Para contratos finales: siempre se requiere cliente (ya validado arriba)
-    const shouldCreateCustomer = isDraft ? hasMinimumCustomerData() : true;
+    const shouldCreateCustomer = isDraft ? hasAnyCustomerData() : true;
 
     const customerDataToSend = {
       ...customerData,
@@ -429,27 +481,28 @@ export default function CreateContractPage() {
 
       // Solo crear cliente si tenemos datos suficientes (o si no es borrador)
       if (shouldCreateCustomer) {
-        const customerResponse = await authFetch("POST", `customers/`, { ...customerDataToSend, requireEmail }, jwtToken);
+        const customerResponse = await authFetch(
+          "POST",
+          `customers/`,
+          { ...customerDataToSend, requireEmail, isDraft },
+          jwtToken
+        );
 
         if (customerResponse.ok) {
           createdCustomer = await customerResponse.json();
         } else {
-          // Si no es borrador, el error es crítico
-          if (!isDraft) {
-            try {
-              const errorData = await customerResponse.json();
-              if (errorData?.error?.message) {
-                toast.error(errorData.error.message);
-              } else {
-                toast.error("Error creando el cliente. Verifica que todos los campos estén completos.");
-              }
-            } catch {
-              toast.error("Error creando el cliente. Verifica que todos los campos estén completos.");
-            }
-            return;
+          // Tanto en borrador como en definitivo: no seguir, para no guardar
+          // una ficha sin los datos del cliente que el usuario ha escrito.
+          try {
+            const errorData = await customerResponse.json();
+            toast.error(
+              errorData?.error?.message ||
+                "Error guardando el cliente. Revisa los datos introducidos."
+            );
+          } catch {
+            toast.error("Error guardando el cliente. Revisa los datos introducidos.");
           }
-          // Si es borrador, continuamos sin cliente
-          console.log("Borrador: continuando sin crear cliente (datos incompletos)");
+          return;
         }
       }
 
@@ -487,33 +540,13 @@ export default function CreateContractPage() {
 
         const createdContract = await contractLuzResponse.json();
 
-        if (contractLuzData.selectedFiles.length > 0) {
-          const formData = new FormData();
-
-          formData.append("contractUuid", createdContract.uuid);
-
-          const normalizedFiles = contractLuzData.selectedFiles.map((item) =>
-            item.file ? item.file : item
-          );
-
-          for (const file of normalizedFiles) {
-            formData.append("contractDocuments", file);
-          }
-
-          const response = await fetch(
-            `${process.env.NEXT_PUBLIC_API_URL}/contract-documents/batch`,
-            {
-              method: "POST",
-              headers: {
-                Authorization: `Bearer ${jwtToken}`,
-              },
-              body: formData,
-            }
-          );
-
-          if (!response.ok) {
-            throw new Error(`Error: ${response.statusText}`);
-          }
+        const luzUploadError = await uploadContractFiles(
+          createdContract.uuid,
+          contractLuzData.selectedFiles,
+          jwtToken
+        );
+        if (luzUploadError) {
+          toast.error(`Contrato de Luz guardado, pero hubo un problema con los documentos: ${luzUploadError}`);
         }
 
         if (newContractComment.initialComment) {
@@ -566,6 +599,15 @@ export default function CreateContractPage() {
 
         if (contractGasResponse.ok) {
           const createdContract = await contractGasResponse.json();
+
+          const gasUploadError = await uploadContractFiles(
+            createdContract.uuid,
+            contractGasData.selectedFiles,
+            jwtToken
+          );
+          if (gasUploadError) {
+            toast.error(`Contrato de Gas guardado, pero hubo un problema con los documentos: ${gasUploadError}`);
+          }
 
           if (newContractComment.initialComment) {
             const formData = new FormData();

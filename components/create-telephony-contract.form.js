@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { getCookie } from "cookies-next";
 import { authGetFetch } from "@/helpers/server-fetch.helper";
+import { MAX_UPLOAD_BYTES, oversizedFilesMessage } from "@/helpers/upload.helper";
 
 export default function CreateTelephonyContractForm({ companies, onContractUpdate, initialData }) {
   // Hidrata el estado interno desde initialData en el primer montaje.
@@ -488,6 +489,11 @@ export default function CreateTelephonyContractForm({ companies, onContractUpdat
                         onChange={(e) => {
                           const file = e.target.files[0];
                           if (!file) return;
+                          if (file.size > MAX_UPLOAD_BYTES) {
+                            alert(oversizedFilesMessage([file]));
+                            e.target.value = "";
+                            return;
+                          }
 
                           const updatedFiles = [...selectedFiles, file];
                           setSelectedFiles(updatedFiles);

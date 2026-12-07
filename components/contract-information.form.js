@@ -3,6 +3,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { getCookie } from "cookies-next";
 import * as jose from "jose";
 import { authGetFetch } from "@/helpers/server-fetch.helper";
+import { normalizeCups, getCupsError, CUPS_LENGTH } from "@/helpers/validation.helper";
 
 export default function ContractForm({
   contract,
@@ -218,12 +219,20 @@ export default function ContractForm({
 
     setFormData((prevData) => ({
       ...prevData,
-      [name]: name === "rateId" ? Number(value) : value,
+      [name]:
+        name === "rateId" ? Number(value) : name === "cups" ? normalizeCups(value) : value,
     }));
   };
 
+  const cupsError = getCupsError(formData.cups);
+
   const handleSubmit = (e) => {
     e.preventDefault();
+
+    if (cupsError) {
+      alert(cupsError);
+      return;
+    }
 
     if (childCustomerFormRef && childCustomerFormRef.current) {
       const isValid = childCustomerFormRef.current.handleSubmit(true);
@@ -269,6 +278,12 @@ export default function ContractForm({
 
   const handleSaveAsDraft = (e) => {
     e.preventDefault();
+
+    // El borrador admite campos vacíos, pero un CUPS rellenado debe ser válido
+    if (cupsError) {
+      alert(cupsError);
+      return;
+    }
     // Draft save should not validate — drafts are meant to be saved with incomplete fields
     // Only collect whatever data is available from the customer form
     if (childCustomerFormRef && childCustomerFormRef.current) {
@@ -431,13 +446,23 @@ export default function ContractForm({
             type="text"
             id={`cups-${contract.uuid}`}
             name="cups"
-            className="w-full px-4 py-3 rounded-lg neumorphic-card-inset text-slate-800 dark:text-slate-200 focus:outline-none bg-transparent"
+            className={`w-full px-4 py-3 rounded-lg neumorphic-card-inset text-slate-800 dark:text-slate-200 focus:outline-none bg-transparent uppercase ${
+              cupsError ? "ring-2 ring-red-500" : ""
+            }`}
             placeholder="ES0000000000000000XX"
             value={formData.cups}
             onChange={handleChange}
             disabled={fieldDisabled || !isActive}
             required={!contract.isDraft}
+            aria-invalid={Boolean(cupsError)}
+            aria-describedby={`cups-help-${contract.uuid}`}
           />
+          <p
+            id={`cups-help-${contract.uuid}`}
+            className={`mt-1 text-xs ${cupsError ? "text-red-500" : "text-slate-500 dark:text-slate-400"}`}
+          >
+            {cupsError || `${(formData.cups || "").length}/${CUPS_LENGTH} caracteres`}
+          </p>
         </div>
 
         {/* Tarifa */}

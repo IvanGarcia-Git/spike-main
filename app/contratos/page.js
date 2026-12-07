@@ -221,7 +221,26 @@ const COLUMN_CONFIG = {
   },
   channelName: {
     label: "Canal",
-    render: (contract) => contract?.channel?.name || contract?.rate?.channel?.name || "No asignado",
+    render: (contract, formatDayDate, context) => {
+      // Mismo permiso que el estado: Supervisores (isManager) o Admin (groupId === 1)
+      const canChangeChannel = context?.isManager || context?.userGroupId === 1;
+      const currentChannel = contract?.channel || contract?.rate?.channel || null;
+
+      if (canChangeChannel && context?.channels && context?.onSingleChannelChange) {
+        return (
+          <InlineStateSelector
+            contractStates={context.channels}
+            currentState={currentChannel}
+            onStateChange={(newChannel) => context.onSingleChannelChange(contract.uuid, newChannel)}
+            isLoading={context.updatingContractUuid === contract.uuid}
+            placeholder="No asignado"
+            title="Click para cambiar canal"
+            emptyText="No hay canales disponibles"
+          />
+        );
+      }
+      return currentChannel?.name || "No asignado";
+    },
   },
   companyName: {
     label: "Compañía",
@@ -1139,6 +1158,40 @@ function ContractsContent() {
     }
   };
 
+  const handleSingleChannelChange = async (contractUuid, newChannel) => {
+    const jwtToken = getCookie("factura-token");
+    setUpdatingContractUuid(contractUuid);
+
+    try {
+      const response = await authFetch(
+        "PATCH",
+        "contracts/batch/update",
+        { contractsUuids: [contractUuid], dataToUpdate: { channelId: newChannel.id } },
+        jwtToken
+      );
+
+      if (!response.ok) {
+        toast.error("Error al actualizar el canal del contrato");
+        return;
+      }
+
+      setContracts((prevContracts) =>
+        prevContracts.map((contract) =>
+          contract.uuid === contractUuid
+            ? { ...contract, channelId: newChannel.id, channel: newChannel }
+            : contract
+        )
+      );
+
+      toast.success(`Canal actualizado a "${newChannel.name}"`);
+    } catch (error) {
+      console.error("Error al actualizar el canal:", error);
+      toast.error("Error al actualizar el canal del contrato");
+    } finally {
+      setUpdatingContractUuid(null);
+    }
+  };
+
   const handleChannelChange = async (newChannelId) => {
     const jwtToken = getCookie("factura-token");
     const newChannel = channels.find((channel) => channel.id === newChannelId);
@@ -1606,6 +1659,8 @@ function ContractsContent() {
                     let context = null;
                     if (columnKey === "contractStateName") {
                       context = { contractStates, onSingleStateChange: handleSingleStateChange, updatingContractUuid, isManager, userGroupId };
+                    } else if (columnKey === "channelName") {
+                      context = { channels, onSingleChannelChange: handleSingleChannelChange, updatingContractUuid, isManager, userGroupId };
                     } else if (columnKey === "payed") {
                       context = { onPayedChange: handlePayedChange, isManager, userGroupId };
                     }

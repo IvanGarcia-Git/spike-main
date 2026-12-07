@@ -10,6 +10,12 @@ import { validateIBANMath } from "@/helpers/validation.helper";
 import ConfirmContractModal from "@/components/confirm-create-contract.modal";
 import useAutoSaveDraft from "@/hooks/useAutoSaveDraft";
 import { AutoSaveIndicator, RestoreDraftModal } from "@/components/auto-save-indicator";
+import {
+  findOversizedFiles,
+  oversizedFilesMessage,
+  readUploadError,
+  failedBatchUploadsMessage,
+} from "@/helpers/upload.helper";
 
 export default function CreateTelephonyContractPage() {
   const router = useRouter();
@@ -250,6 +256,12 @@ export default function CreateTelephonyContractPage() {
   };
 
   const handleCreateContract = async (isDraft = true) => {
+    const oversized = findOversizedFiles(contractTelephonyData?.selectedFiles);
+    if (oversized.length > 0) {
+      alert(oversizedFilesMessage(oversized));
+      return;
+    }
+
     //Validaciones
     if (!isDraft) {
       // Email siempre es opcional
@@ -341,7 +353,12 @@ export default function CreateTelephonyContractPage() {
       // Email solo obligatorio si el contrato tiene factura electrónica
       const requireEmail = contractTelephonyData?.electronicBill;
 
-      const customerResponse = await authFetch("POST", `customers/`, { ...customerDataToSend, requireEmail }, jwtToken);
+      const customerResponse = await authFetch(
+        "POST",
+        `customers/`,
+        { ...customerDataToSend, requireEmail, isDraft },
+        jwtToken
+      );
 
       if (customerResponse.ok) {
         const createdCustomer = await customerResponse.json();
@@ -374,32 +391,39 @@ export default function CreateTelephonyContractPage() {
 
           if (contractTelephonyResponse.ok) {
             const createdContract = await contractTelephonyResponse.json();
-            if (contractTelephonyData.selectedFiles.length > 0) {
+            const filesToUpload = (contractTelephonyData.selectedFiles || [])
+              .map((item) => (item?.file ? item.file : item))
+              .filter((file) => file instanceof File);
+            if (filesToUpload.length > 0) {
               const formData = new FormData();
 
               formData.append("contractUuid", createdContract.uuid);
 
-              const normalizedFiles = contractTelephonyData.selectedFiles.map((item) =>
-                item.file ? item.file : item
-              );
-
-              for (const file of normalizedFiles) {
+              for (const file of filesToUpload) {
                 formData.append("contractDocuments", file);
               }
 
-              const response = await fetch(
-                `${process.env.NEXT_PUBLIC_API_URL}/contract-documents/batch`,
-                {
-                  method: "POST",
-                  headers: {
-                    Authorization: `Bearer ${jwtToken}`,
-                  },
-                  body: formData,
-                }
-              );
+              try {
+                const response = await fetch(
+                  `${process.env.NEXT_PUBLIC_API_URL}/contract-documents/batch`,
+                  {
+                    method: "POST",
+                    headers: {
+                      Authorization: `Bearer ${jwtToken}`,
+                    },
+                    body: formData,
+                  }
+                );
 
-              if (!response.ok) {
-                throw new Error(`Error: ${response.statusText}`);
+                const uploadError = response.ok
+                  ? failedBatchUploadsMessage(await response.json().catch(() => null))
+                  : await readUploadError(response);
+                if (uploadError) {
+                  alert(`Contrato guardado, pero hubo un problema con los documentos: ${uploadError}`);
+                }
+              } catch (uploadErr) {
+                console.error("Error subiendo documentos:", uploadErr);
+                alert("Contrato guardado, pero no se pudieron subir los documentos. Súbelos desde la ficha.");
               }
             }
 
@@ -440,7 +464,14 @@ export default function CreateTelephonyContractPage() {
           }
         }
       } else {
-        alert("Error creando el cliente");
+        let message = "Error guardando el cliente. Revisa los datos introducidos.";
+        try {
+          const errorData = await customerResponse.json();
+          message = errorData?.error?.message || errorData?.message || message;
+        } catch {
+          // sin cuerpo JSON
+        }
+        alert(message);
       }
     } catch (error) {
       console.error("Error creando el contrato:", error);

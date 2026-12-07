@@ -2,6 +2,9 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { getCookie } from "cookies-next";
 import { authGetFetch } from "@/helpers/server-fetch.helper";
+import { toast } from "react-toastify";
+import { normalizeCups, getCupsError, CUPS_LENGTH } from "@/helpers/validation.helper";
+import { MAX_UPLOAD_BYTES, oversizedFilesMessage, MAX_UPLOAD_MB } from "@/helpers/upload.helper";
 
 export default function CreateContractForm({
   contractType,
@@ -85,10 +88,6 @@ export default function CreateContractForm({
     isSelectedRef.current = isSelected;
   }, [isSelected]);
 
-  // Función para notificar al padre del formData actual
-  const notifyParent = useCallback((data) => {
-    onContractUpdate({ ...data, isSelected: isSelectedRef.current });
-  }, [onContractUpdate]);
 
   const getRates = useCallback(async () => {
     const jwtToken = getCookie("factura-token");
@@ -162,6 +161,19 @@ export default function CreateContractForm({
     );
   }, [formData.contractedPowers]);
 
+  // Mantener al padre sincronizado con cualquier cambio interno de formData
+  // (p.ej. el reset de rateId al cambiar de compañía), no solo con los que
+  // pasan por handleChange. Sin esto el borrador guardaba valores viejos.
+  // Se usa un ref al callback: el padre lo recrea en cada render y depender de
+  // él provocaría un bucle (padre actualiza → nuevo callback → efecto → ...).
+  const onContractUpdateRef = useRef(onContractUpdate);
+  onContractUpdateRef.current = onContractUpdate;
+  useEffect(() => {
+    if (isSelectedRef.current) {
+      onContractUpdateRef.current({ ...formData, isSelected: true });
+    }
+  }, [formData]);
+
   // Propagar formData al padre cuando isSelected cambia a true
   useEffect(() => {
     if (isSelected) {
@@ -172,7 +184,8 @@ export default function CreateContractForm({
   }, [isSelected]);
 
   const handleChange = (e) => {
-    const { name, value, type, checked } = e.target;
+    const { name, type, checked } = e.target;
+    const value = name === "cups" ? normalizeCups(e.target.value) : e.target.value;
 
     setFormData((prevFormData) => {
       const updatedFormData = {
@@ -181,10 +194,6 @@ export default function CreateContractForm({
         selectedFiles: selectedFiles[contractType],
       };
 
-      // Notificar al padre inmediatamente con el nuevo valor
-      if (isSelectedRef.current) {
-        notifyParent(updatedFormData);
-      }
 
       if (name === "rateId") {
         const selectedRate = contractState.filteredRates.find(
@@ -206,14 +215,16 @@ export default function CreateContractForm({
     const newIsSelected = !isSelectedRef.current;
     setIsSelected(newIsSelected);
 
-    setFormData((prevFormData) => {
-      const updatedFormData = {
-        ...prevFormData,
-        isSelected: newIsSelected,
-      };
-      onContractUpdate(updatedFormData);
-      return updatedFormData;
-    });
+    setFormData((prevFormData) => ({
+      ...prevFormData,
+      isSelected: newIsSelected,
+    }));
+    // Avisar al padre fuera del updater de estado (React no permite actualizar
+    // otro componente durante el render). Al seleccionar, el efecto de
+    // sincronización ya envía los datos; al deseleccionar se avisa aquí.
+    if (!newIsSelected) {
+      onContractUpdate({ ...formData, isSelected: false });
+    }
   };
 
   const handleDeleteFile = (contractType, fileName) => {
@@ -225,7 +236,13 @@ export default function CreateContractForm({
     };
 
     setSelectedFiles(updatedFiles);
+    setFormData((prevFormData) => ({
+      ...prevFormData,
+      selectedFiles: updatedFiles[contractType],
+    }));
   };
+
+  const cupsError = getCupsError(formData.cups);
 
   const contractIcon = contractType === "Luz" ? "bolt" : "local_fire_department";
   const contractColor = contractType === "Luz" ? "yellow" : "orange";
@@ -346,9 +363,6 @@ export default function CreateContractForm({
                         };
 
                         // Notificar al padre
-                        if (isSelectedRef.current) {
-                          notifyParent(updatedFormData);
-                        }
 
                         return updatedFormData;
                       });
@@ -407,12 +421,22 @@ export default function CreateContractForm({
               type="text"
               id="cups"
               name="cups"
-              className="w-full neumorphic-card-inset px-4 py-3 rounded-lg border-none focus:outline-none bg-transparent text-slate-800 dark:text-slate-200"
+              className={`w-full neumorphic-card-inset px-4 py-3 rounded-lg border-none focus:outline-none bg-transparent text-slate-800 dark:text-slate-200 uppercase ${
+                cupsError ? "ring-2 ring-red-500" : ""
+              }`}
               value={formData.cups}
               onChange={handleChange}
               required
+              aria-invalid={Boolean(cupsError)}
+              aria-describedby="cups-help"
               placeholder="ES0000000000000000XX"
             />
+            <p
+              id="cups-help"
+              className={`mt-1 text-xs ${cupsError ? "text-red-500" : "text-slate-500 dark:text-slate-400"}`}
+            >
+              {cupsError || `${(formData.cups || "").length}/${CUPS_LENGTH} caracteres`}
+            </p>
           </div>
 
           {/* Rate Select */}
@@ -493,9 +517,6 @@ export default function CreateContractForm({
                           };
 
                           // Notificar al padre
-                          if (isSelectedRef.current) {
-                            notifyParent(updatedFormData);
-                          }
 
                           return updatedFormData;
                         });
@@ -535,9 +556,6 @@ export default function CreateContractForm({
                           virtualBat: !e.target.checked ? false : prevFormData.virtualBat,
                         };
 
-                        if (isSelectedRef.current) {
-                          notifyParent(updatedFormData);
-                        }
 
                         return updatedFormData;
                       });
@@ -560,9 +578,6 @@ export default function CreateContractForm({
                         e.stopPropagation();
                         setFormData((prevFormData) => {
                           const updatedFormData = { ...prevFormData, virtualBat: true };
-                          if (isSelectedRef.current) {
-                            notifyParent(updatedFormData);
-                          }
                           return updatedFormData;
                         });
                       }}
@@ -580,9 +595,6 @@ export default function CreateContractForm({
                         e.stopPropagation();
                         setFormData((prevFormData) => {
                           const updatedFormData = { ...prevFormData, virtualBat: false };
-                          if (isSelectedRef.current) {
-                            notifyParent(updatedFormData);
-                          }
                           return updatedFormData;
                         });
                       }}
@@ -618,9 +630,6 @@ export default function CreateContractForm({
                         maintenance: e.target.value === "true",
                       };
 
-                      if (isSelectedRef.current) {
-                        notifyParent(updatedFormData);
-                      }
 
                       return updatedFormData;
                     });
@@ -650,9 +659,6 @@ export default function CreateContractForm({
                         electronicBill: e.target.value === "true",
                       };
 
-                      if (isSelectedRef.current) {
-                        notifyParent(updatedFormData);
-                      }
 
                       return updatedFormData;
                     });
@@ -690,6 +696,9 @@ export default function CreateContractForm({
                 <span className="material-icons-outlined text-primary">description</span>
                 Documentación necesaria
               </h4>
+              <p className="text-xs text-slate-500 dark:text-slate-400 -mt-2 mb-3">
+                Tamaño máximo por archivo: {MAX_UPLOAD_MB} MB
+              </p>
               <div className="space-y-3">
                 {selectedDocumentation.map((item, index) => (
                   <div key={index} className="flex items-center justify-between p-3 rounded-lg bg-background-light dark:bg-background-dark">
@@ -706,6 +715,11 @@ export default function CreateContractForm({
                           e.stopPropagation();
                           const file = e.target.files[0];
                           if (!file) return;
+                          if (file.size > MAX_UPLOAD_BYTES) {
+                            toast.error(oversizedFilesMessage([file]));
+                            e.target.value = "";
+                            return;
+                          }
 
                           const updatedFiles = {
                             ...selectedFiles,
@@ -723,9 +737,6 @@ export default function CreateContractForm({
                               selectedFiles: updatedFiles[contractType],
                             };
 
-                            if (isSelectedRef.current) {
-                              notifyParent(updatedFormData);
-                            }
 
                             return updatedFormData;
                           });

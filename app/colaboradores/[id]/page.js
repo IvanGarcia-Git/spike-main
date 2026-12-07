@@ -18,6 +18,9 @@ import {
   ResponsiveContainer
 } from 'recharts'
 
+// Objetivo mensual de contratos por agente/colaborador (fallback si el backend no lo envía)
+const OBJETIVO_MENSUAL = 50
+
 export default function ColaboradorProfile() {
   const params = useParams()
   const router = useRouter()
@@ -43,6 +46,10 @@ export default function ColaboradorProfile() {
         const transformedData = transformBackendData(backendData)
         console.log('Transformed data:', transformedData)
         setColaboradorData(transformedData)
+      } else if (response.status === 403) {
+        // Un colaborador no puede ver estadísticas de otros usuarios
+        router.replace('/dashboard')
+        return
       } else {
         const errorData = await response.json()
         console.error('API error:', response.status, errorData)
@@ -80,7 +87,7 @@ export default function ColaboradorProfile() {
     const daysLeft = daysInMonth - currentDay
 
     // Calcular faltante para objetivo
-    const objetivo = data.cumplimientoObjetivo?.objetivo || 140
+    const objetivo = data.cumplimientoObjetivo?.objetivo || OBJETIVO_MENSUAL
     const contratosMes = data.cumplimientoObjetivo?.contratosMes || 0
     const faltante = Math.max(0, objetivo - contratosMes)
 
@@ -292,7 +299,7 @@ export default function ColaboradorProfile() {
         retiros: 0,
         cancelados: 0
       },
-      puntosRestantes: 140,
+      puntosRestantes: OBJETIVO_MENSUAL,
       historialPuntos: [
         { cliente: 'Sin datos', puntos: 0 }
       ],
@@ -599,7 +606,7 @@ export default function ColaboradorProfile() {
               <tr>
                 <th className="p-3">Mes</th>
                 <th className="p-3">Comisión</th>
-                <th className="p-3">Ventas/Objetivo</th>
+                <th className="p-3">Ventas/Objetivo mensual</th>
               </tr>
             </thead>
             <tbody>

@@ -246,18 +246,23 @@ export default function ContractDetail({ params }) {
     // Si no hay cliente asociado (borrador sin cliente), crear el cliente y vincularlo al contrato
     if (!customerUuid || customerUuid === '_' || customerUuid === 'undefined') {
       // Verificar si hay datos mínimos para crear cliente
-      const hasData = updatedCustomerData?.name?.trim() || updatedCustomerData?.nationalId?.trim() || updatedCustomerData?.phoneNumber?.trim();
+      const hasData = [
+        "name", "surnames", "nationalId", "email", "phoneNumber", "address",
+        "zipCode", "province", "populace", "iban", "cif", "tradeName",
+      ].some((field) => String(updatedCustomerData?.[field] ?? "").trim() !== "");
       if (!hasData) {
         setCustomer(updatedCustomerData);
         return;
       }
 
       try {
-        // Crear el cliente en el backend
+        // Crear el cliente en el backend. isDraft permite guardarlo con datos
+        // incompletos (el contrato sigue en borrador).
+        const { id: _id, uuid: _uuid, ...customerPayload } = updatedCustomerData || {};
         const createResponse = await authFetch(
           "POST",
           `customers/`,
-          updatedCustomerData,
+          { ...customerPayload, isDraft: true },
           jwtToken
         );
 
@@ -276,11 +281,21 @@ export default function ContractDetail({ params }) {
           if (linkResponse.ok) {
             // Redirigir a la URL correcta con el UUID del cliente real
             router.replace(`/contratos/${createdCustomer.uuid}/${contractUuid}`);
+          } else {
+            alert("El cliente se ha creado, pero no se pudo vincular al contrato");
           }
         } else {
-          // Si falla la creación, al menos guardar en estado local para no perder datos en el form
+          // Si falla la creación, guardar en estado local para no perder datos en el form
+          // y avisar al usuario del motivo.
           setCustomer(updatedCustomerData);
-          console.warn("No se pudo crear el cliente, datos guardados localmente");
+          let message = "No se pudo guardar el cliente. Revisa los datos introducidos.";
+          try {
+            const errorData = await createResponse.json();
+            message = errorData?.error?.message || errorData?.message || message;
+          } catch {
+            // sin cuerpo JSON
+          }
+          alert(message);
         }
       } catch (error) {
         console.error("Error creando cliente para borrador:", error);
