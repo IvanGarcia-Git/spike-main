@@ -51,8 +51,9 @@ async function handleRequest(req, params, method) {
       headers,
     };
 
-    // Add body for POST, PUT, PATCH requests
-    if (method !== "GET" && method !== "DELETE") {
+    // Add body for POST, PUT, PATCH and DELETE requests. DELETE también lleva cuerpo
+    // (p.ej. { userUuid }): si se descarta, el backend no sabe qué registro borrar.
+    if (method !== "GET") {
       if (isMultipart) {
         // For multipart/form-data, pass through the raw body as-is
         // Don't parse and re-serialize — that loses the boundary and corrupts the upload
@@ -70,7 +71,7 @@ async function handleRequest(req, params, method) {
         }
       }
     } else {
-      // For GET/DELETE, set JSON content type for consistency
+      // For GET, set JSON content type for consistency
       headers["Content-Type"] = "application/json";
     }
 

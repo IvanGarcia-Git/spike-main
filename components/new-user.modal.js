@@ -415,13 +415,15 @@ export default function UserModal({
 
         {/* Rol e Imagen */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {!userData && (
+          {(!userData || ["agente", "colaborador"].includes(userData.role)) && (
             <fieldset className="neumorphic-card-inset rounded-lg p-4">
               <legend className="text-sm font-bold text-primary px-2 -ml-2">
                 Rol de Usuario
               </legend>
               <div className="space-y-3 mt-2">
-                {roleOptions.map((role) => (
+                {roleOptions
+                  .filter((role) => !userData || role.value !== "admin")
+                  .map((role) => (
                   <label
                     key={role.value}
                     className="flex items-center space-x-3 cursor-pointer group"

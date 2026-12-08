@@ -54,7 +54,7 @@ export default function BaseModal({
       }}
     >
       <div
-        className={`modal-card w-full ${maxWidth} p-6 relative animate-slide-up`}
+        className={`modal-card w-full ${maxWidth} p-6 relative animate-slide-up max-h-[calc(100dvh-2rem)] overflow-y-auto`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Botón de cerrar */}
