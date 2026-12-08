@@ -2,7 +2,11 @@
 import React, { useState } from "react";
 import BaseModal, { ModalActions, ModalButton, ModalSelect } from "./base-modal.component";
 
-export default function ChangeChannelModal({ onClose, onSubmit, channels = [] }) {
+export default function ChangeChannelModal({
+  onClose,
+  onSubmit,
+  channels,
+}) {
   const [selectedChannelId, setSelectedChannelId] = useState("");
 
   const channelOptions = channels.map((channel) => ({
@@ -34,7 +38,10 @@ export default function ChangeChannelModal({ onClose, onSubmit, channels = [] })
       />
 
       <ModalActions>
-        <ModalButton variant="ghost" onClick={onClose}>
+        <ModalButton
+          variant="ghost"
+          onClick={onClose}
+        >
           Cancelar
         </ModalButton>
         <ModalButton
