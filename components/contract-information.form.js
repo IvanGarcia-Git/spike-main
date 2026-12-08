@@ -224,7 +224,11 @@ export default function ContractForm({
     }));
   };
 
-  const cupsError = getCupsError(formData.cups);
+  // Los contratos antiguos pueden tener un CUPS de 22 caracteres: solo se exige el
+  // formato de 20 cuando el CUPS se cambia respecto al que ya estaba guardado.
+  const cupsUnchanged =
+    Boolean(contract?.cups) && normalizeCups(formData.cups) === normalizeCups(contract.cups);
+  const cupsError = cupsUnchanged ? null : getCupsError(formData.cups);
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -461,7 +465,7 @@ export default function ContractForm({
             id={`cups-help-${contract.uuid}`}
             className={`mt-1 text-xs ${cupsError ? "text-red-500" : "text-slate-500 dark:text-slate-400"}`}
           >
-            {cupsError || `${(formData.cups || "").length}/${CUPS_LENGTH} caracteres`}
+            {cupsError || `${normalizeCups(formData.cups).length}/${CUPS_LENGTH} caracteres`}
           </p>
         </div>
 
