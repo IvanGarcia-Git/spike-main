@@ -308,12 +308,20 @@ export default function ContractDetail({ params }) {
       const response = await authFetch(
         "PATCH",
         `customers/${customerUuid}`,
-        updatedCustomerData,
+        // En borrador el cliente se guarda sin validar (datos incompletos o a medias)
+        activeContract?.isDraft ? { ...updatedCustomerData, isDraft: true } : updatedCustomerData,
         jwtToken
       );
 
       if (!response.ok) {
-        alert("Error actualizando el Cliente");
+        let message = "Error actualizando el Cliente";
+        try {
+          const errorData = await response.json();
+          message = errorData?.error?.message || errorData?.message || message;
+        } catch {
+          // sin cuerpo JSON
+        }
+        alert(message);
       } else {
         setCustomer(updatedCustomerData);
       }

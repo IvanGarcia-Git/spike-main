@@ -226,8 +226,11 @@ export default function ContractForm({
 
   // Los contratos antiguos pueden tener un CUPS de 22 caracteres: solo se exige el
   // formato de 20 cuando el CUPS se cambia respecto al que ya estaba guardado.
+  // Un borrador que pasa a contrato se valida siempre.
   const cupsUnchanged =
-    Boolean(contract?.cups) && normalizeCups(formData.cups) === normalizeCups(contract.cups);
+    !contract?.isDraft &&
+    Boolean(contract?.cups) &&
+    normalizeCups(formData.cups) === normalizeCups(contract.cups);
   const cupsError = cupsUnchanged ? null : getCupsError(formData.cups);
 
   const handleSubmit = (e) => {
@@ -283,11 +286,6 @@ export default function ContractForm({
   const handleSaveAsDraft = (e) => {
     e.preventDefault();
 
-    // El borrador admite campos vacíos, pero un CUPS rellenado debe ser válido
-    if (cupsError) {
-      alert(cupsError);
-      return;
-    }
     // Draft save should not validate — drafts are meant to be saved with incomplete fields
     // Only collect whatever data is available from the customer form
     if (childCustomerFormRef && childCustomerFormRef.current) {

@@ -360,9 +360,9 @@ export default function CreateContractPage() {
       return;
     }
 
-    // CUPS: si está rellenado debe tener exactamente 20 caracteres (también en borrador)
+    // CUPS: exactamente 20 caracteres. En borrador no se valida nada.
     for (const [label, data] of [["Luz", contractLuzData], ["Gas", contractGasData]]) {
-      if (!data?.isSelected) continue;
+      if (isDraft || !data?.isSelected) continue;
       const cupsError = getCupsError(data.cups);
       if (cupsError) {
         toast.error(`Contrato de ${label}: ${cupsError}.`);
